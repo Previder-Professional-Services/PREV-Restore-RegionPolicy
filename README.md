@@ -13,7 +13,7 @@
 [![Last commit](https://img.shields.io/github/last-commit/Previder-Professional-Services/PREV-Restore-RegionPolicy)](https://github.com/Previder-Professional-Services/PREV-Restore-RegionPolicy/commits/main)
 [![Repo size](https://img.shields.io/github/repo-size/Previder-Professional-Services/PREV-Restore-RegionPolicy)](https://github.com/Previder-Professional-Services/PREV-Restore-RegionPolicy)
 
-[The problem](#-the-problem) · [Supported fix](#-the-supported-fix-autoacceptssopermission) · [How it works](#-how-the-restore-works) · [Recast](#-recast-application-workspace) · [Intune](#-intune-remediations) · [Reference](#-reference)
+[The problem](#-the-problem) · [Supported fix](#-the-supported-fix-autoacceptssopermission) · [How it works](#-how-the-restore-works) · [Undo ViVeTool](#-used-vivetool-undo-it-first) · [Recast](#-recast-application-workspace) · [Intune](#-intune-remediations) · [Reference](#-reference)
 
 </div>
 
@@ -27,6 +27,7 @@
 | **Why** | Editing this protected Windows file is unsupported and can break servicing / Windows Update. Microsoft now offers a supported setting instead. |
 | **When it acts** | Only when the patch log shows the file was changed **and** the file really differs from the original. Otherwise it does nothing. Not even a log line. |
 | **Where** | [Recast Application Workspace](#-recast-application-workspace) package or [Intune Remediations](#-intune-remediations). |
+| **Used ViVeTool?** | [`Reset-ViVeToolSsoFeatures.ps1`](#-used-vivetool-undo-it-first) removes those feature overrides as well. |
 
 ---
 
@@ -85,7 +86,12 @@ That left several problems behind:
 > |---|---|---|---|
 > | `HKLM\SOFTWARE\Policies\Microsoft\Windows\AAD` | `AutoAcceptSsoPermission` | `REG_DWORD` | `1` |
 >
+> Supported from Windows 11 24H2 (build 26100.8875) and 25H2 (build 26200.8875), July 2026 update or later, on Microsoft Entra-managed devices.
+>
 > 📖 [AutoAcceptSsoPermission: The Continue to Sign In Prompt Fix (call4cloud.nl)](https://call4cloud.nl/continue-to-sign-in-prompt-autoacceptssopermission/)
+
+> [!TIP]
+> Disabled the DMA SSO features with **ViVeTool** instead? [Undo that first](#-used-vivetool-undo-it-first) on devices that get this key.
 
 ---
 
@@ -167,6 +173,7 @@ The owner is set **before** the DACL. Otherwise SYSTEM is read-only by the time 
 | 🟣 **Recast Application Workspace** | [`Restore-RegionPolicy.ps1`](Restore-RegionPolicy.ps1) | Passed as **arguments** in the package action |
 | 🔵 **Intune Remediations**: detection | [`Intune/Detect-RegionPolicy.ps1`](Intune/Detect-RegionPolicy.ps1) | Set in the **CONFIGURATION** block at the top |
 | 🔵 **Intune Remediations**: remediation | [`Intune/Remediate-RegionPolicy.ps1`](Intune/Remediate-RegionPolicy.ps1) | Set in the **CONFIGURATION** block at the top |
+| 🧹 **Undo ViVeTool** (Recast or Intune) | [`Reset-ViVeToolSsoFeatures.ps1`](Reset-ViVeToolSsoFeatures.ps1) | Optional `-LogDir` argument, see [Used ViVeTool?](#-used-vivetool-undo-it-first) |
 
 > [!NOTE]
 > `Remediate-RegionPolicy.ps1` is the same script as `Restore-RegionPolicy.ps1`. Only the header and the default values of `-LogDir` and `-PatchLog` differ, because Intune cannot pass parameters.
@@ -228,6 +235,66 @@ The detection script runs **exactly the same checks** as the remediation and cha
 
 ---
 
+## 🧹 Used ViVeTool? Undo it first
+
+Instead of editing the JSON file, some environments disabled the DMA SSO features with **ViVeTool** ([Part 2 on call4cloud.nl](https://call4cloud.nl/fix-continue-to-sign-in-prompt-dma-sso-compliance/)). Those feature overrides **stay in place** after a device moves to a supported build. Remove them on every device that gets the `AutoAcceptSsoPermission` key, so Windows is back to its default behaviour and the supported policy is in control.
+
+```mermaid
+flowchart LR
+    A{"Build supports<br/>AutoAcceptSsoPermission?"} -- No --> K["Keep ViVeTool<br/>workaround"]
+    A -- Yes --> Q{"ViVeTool override<br/>still present?"}
+    Q -- No --> N(["✅ Nothing to do<br/>exit 0, no log"])
+    Q -- Yes --> R["ViVeTool /reset<br/>per feature ID"]
+    R --> V{"Override gone?"}
+    V -- Yes --> OK(["✅ exit 0<br/>reboot needed"])
+    V -- No --> ERR(["❌ exit 1"])
+    classDef check fill:#1e3a8a,stroke:#93c5fd,color:#ffffff
+    classDef action fill:#6d28d9,stroke:#c4b5fd,color:#ffffff
+    classDef keep fill:#334155,stroke:#94a3b8,color:#ffffff
+    classDef ok fill:#15803d,stroke:#86efac,color:#ffffff
+    classDef err fill:#b91c1c,stroke:#fca5a5,color:#ffffff
+    class A,Q,V check
+    class R action
+    class K keep
+    class N,OK ok
+    class ERR err
+```
+
+[`Reset-ViVeToolSsoFeatures.ps1`](Reset-ViVeToolSsoFeatures.ps1) resets these feature IDs, but only the ones that still have an override:
+
+| Feature ID | Name |
+|---|---|
+| `47557358` | AccountAndRegionalPolicyEnforcement |
+| `44755022` | DMA_Consent_Consumer |
+| `45833058` | DMASSOCompliance |
+
+> [!NOTE]
+> These are the IDs our ViVeTool package disabled. If you disabled other IDs (for example `44353396` or `45317806` from the call4cloud article), add them to `$featureIds` at the top of the script.
+
+> [!IMPORTANT]
+> The reset only takes effect after a **reboot**.
+
+**🟣 Recast Application Workspace**
+
+| Field | Value |
+|---|---|
+| Action | **Run uploaded script** with `Reset-ViVeToolSsoFeatures.ps1` |
+| Script engine | Windows PowerShell |
+| Arguments | `-LogDir "${KlantDir}\Logs"` (log file: `ViVeToolSsoReset.log`) |
+| Engine arguments | `-NoProfile -ExecutionPolicy Bypass` |
+| Context | **Device** (runs as SYSTEM) |
+| Success return codes | `0` |
+| Filter | The **same build filter** you use for the `AutoAcceptSsoPermission` key (24H2/25H2 build `.8875` or later) |
+
+**🔵 Intune**
+
+Upload it as a **platform script** (Devices → Scripts and remediations → Platform scripts): *logged-on credentials* **No**, *64-bit PowerShell* **Yes**. Without parameters it writes to the script output only. Assign it to the same devices as the `AutoAcceptSsoPermission` key.
+
+> [!TIP]
+> ViVeTool is expected in `C:\Program Files\ViVeTool`. Use `-ViVeToolPath` for another location. If ViVeTool is not on the device, the script does nothing.
+
+---
+
 ## 📚 Reference
 
 <details>
@@ -251,6 +318,7 @@ The detection script runs **exactly the same checks** as the remediation and cha
 |---|---|---|
 | `Restore-RegionPolicy.ps1` / `Remediate-RegionPolicy.ps1` | Restored, or nothing needed | Error, or restore / permissions failed (see log) |
 | `Detect-RegionPolicy.ps1` | Compliant: nothing to repair | Repair needed (or the state could not be determined) |
+| `Reset-ViVeToolSsoFeatures.ps1` | Overrides removed (reboot needed), or nothing to reset | Error, or an override is still present (see log) |
 
 </details>
 

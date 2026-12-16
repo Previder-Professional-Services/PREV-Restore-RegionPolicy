@@ -13,7 +13,7 @@
 [![Last commit](https://img.shields.io/github/last-commit/Previder-Professional-Services/PREV-Restore-RegionPolicy)](https://github.com/Previder-Professional-Services/PREV-Restore-RegionPolicy/commits/main)
 [![Repo size](https://img.shields.io/github/repo-size/Previder-Professional-Services/PREV-Restore-RegionPolicy)](https://github.com/Previder-Professional-Services/PREV-Restore-RegionPolicy)
 
-[The problem](#-the-problem) · [Supported fix](#-the-supported-fix-autoacceptssopermission) · [How it works](#%EF%B8%8F-how-the-restore-works) · [Recast](#-recast-application-workspace) · [Intune](#-intune-remediations) · [Reference](#-reference)
+[The problem](#-the-problem) · [Supported fix](#-the-supported-fix-autoacceptssopermission) · [How it works](#-how-the-restore-works) · [Recast](#-recast-application-workspace) · [Intune](#-intune-remediations) · [Reference](#-reference)
 
 </div>
 
@@ -85,7 +85,7 @@ That left several problems behind:
 
 ---
 
-## ⚙️ How the restore works
+## 🔄 How the restore works
 
 The script decides per file (`System32` **and** `SysWOW64`, because a 32-bit agent may have patched the latter) whether a repair is needed, and from which source.
 

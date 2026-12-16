@@ -50,13 +50,17 @@ A widely shared workaround removed the device's country code from that `disabled
 
 ```mermaid
 flowchart LR
-    A["takeown + icacls<br/>SYSTEM : Full control"] --> B["Copy to .bak<br/>(overwritten on every run)"]
-    B --> C["Remove e.g. 'NL' from<br/>'Automatic app sign-in'"]
-    C --> D["ConvertTo-Json + Set-Content<br/>(reformatted, UTF-8 BOM)"]
-    D --> E["Owner back to<br/>TrustedInstaller"]
-    style C fill:#ffe0e0,stroke:#d33
-    style D fill:#ffe0e0,stroke:#d33
+    A["1 · takeown + icacls<br/>SYSTEM: Full control"] --> B["2 · Copy to .bak<br/>overwritten every run"]
+    B --> C["3 · Remove e.g. NL from<br/>Automatic app sign-in"]
+    C --> D["4 · Rewrite JSON<br/>reformatted + UTF-8 BOM"]
+    D --> E["5 · Owner back to<br/>TrustedInstaller"]
+    classDef step fill:#334155,stroke:#94a3b8,color:#ffffff
+    classDef harm fill:#b91c1c,stroke:#fca5a5,color:#ffffff,stroke-width:2px
+    class A,B,E step
+    class C,D harm
 ```
+
+<sub>🟥 Red = the steps that changed the protected Windows file.</sub>
 
 That left several problems behind:
 
@@ -96,7 +100,7 @@ flowchart TD
     L -- Yes --> F{"File differs from an<br/>original of the SAME build?"}
     F -- No --> P{"Permissions still<br/>changed by the patch?"}
     P -- No --> N0
-    P -- Yes --> PERM["Restore permissions only"]
+    P -- Yes --> PERM["Restore original permissions"]
     F -- Yes --> B{"1️⃣ .bak valid<br/>and same build?"}
     B -- Yes --> R["Copy original back<br/>(byte for byte)"]
     B -- No --> W{"2️⃣ Windows copy valid?<br/>SysWOW64 / WinSxS"}
@@ -107,7 +111,19 @@ flowchart TD
     PERM --> V{"Owner TrustedInstaller<br/>+ original DACL?"}
     V -- Yes --> OK(["✅ exit 0"])
     V -- No --> ERR(["❌ exit 1"])
+    classDef start fill:#334155,stroke:#94a3b8,color:#ffffff
+    classDef check fill:#1e3a8a,stroke:#93c5fd,color:#ffffff
+    classDef action fill:#6d28d9,stroke:#c4b5fd,color:#ffffff
+    classDef ok fill:#15803d,stroke:#86efac,color:#ffffff
+    classDef err fill:#b91c1c,stroke:#fca5a5,color:#ffffff
+    class S start
+    class L,F,P,B,W,V check
+    class R,D,PERM action
+    class N0,OK ok
+    class ERR err
 ```
+
+<sub>🟦 Check · 🟪 Action · 🟩 Done · 🟥 Error</sub>
 
 <details>
 <summary><b>🔎 What counts as "an original of the same build"?</b></summary>
